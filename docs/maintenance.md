@@ -46,7 +46,7 @@ TaiGeotrans 與 Platform `offline/pipelines/spatial/coord_utils.py` 都使用 py
 EPSG:4326 ↔ EPSG:3826 和 `always_xy=True`。這是座標轉換的重複實作候選，
 未來可用離線 fixture 與 parity test 比較結果，再由 Platform adapter 採用固定版本。
 
-TaiGeotrans 的區域矩形只用於結果分類，不代表行政邊界、觀測支撐或資料精度。
+TaiGeotrans 的區域矩形只用來分類結果，和行政邊界、觀測範圍或資料精度無關。
 Platform 的 20 m grid、資料庫 cell ID、空間索引、polygon 操作、地址候選確認與
 geocoding 回應 provenance 屬於領域流程，不能直接以通用套件取代。
 TGOS 的 optional extras、credentials 與回應語意保持各自契約。
