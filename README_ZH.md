@@ -15,7 +15,7 @@ TaiGeotrans 是一個台灣地址與座標轉換工具，支援：
 - 批量處理、pandas DataFrame 與 GeoJSON
 - 命令列操作
 
-範圍判斷採用近似區域，包含台灣本島、澎湖、金門與馬祖；輸出座標仍固定使用WGS84（EPSG:4326）與 TWD97（EPSG:3826），不代表行政區界線。EPSG:3826 用於金門等區域時可能產生負 X 值，仍屬有效投影結果。
+範圍判斷用的是近似區域，包含台灣本島、澎湖、金門與馬祖，和行政區界線不同。輸出座標固定使用 WGS84（EPSG:4326）與 TWD97（EPSG:3826）。EPSG:3826 用於金門等區域時可能產生負 X 值，仍屬有效投影結果。
 
 ## 安裝
 
@@ -175,7 +175,7 @@ result = TaiGeotrans().geocode(prepared.original, context=context, candidate_lim
 
 離線解析會正規化 NFKC、空白、台／臺、中文／阿拉伯數字路段，以及 `138之1號`／`138號之1`，並保留道路、巷弄、門牌附號及輸入中的村里、鄰、樓層限制。供應者額外附上的村里、鄰可不在查詢中；輸入已提供的項目必須得到確認。不支援或有歧義的語法保留為未解析內容，不會猜測。無道路街名的鄉村地址、不支援的樓層／細分及不規範數字可能無法解析；此政策優先避免錯誤定位。
 
-TGOS 使用 EPSG:4326、只做完全比對、鎖定已提供的地址元件，候選上限可設為 2–9，預設 9。達到上限或回報總筆數較多時保留歧義，不宣稱唯一。參數依照[官方 QueryAddr 說明](https://addr.tgos.tw/addrws/v30/QueryAddr.asmx?op=QueryAddr)，結果仍須通過本地元件比對。舊版低階 `TGOSClient.geocode_address()` tuple 仍是原始供應者查詢，不能表示驗證來源，且不再從多筆候選直接取第一筆；地址驗證應使用高階 API。
+TGOS 使用 EPSG:4326、只做完全比對、鎖定已提供的地址元件，候選上限可設為 2–9，預設 9。達到上限或回報總筆數較多時，會保留多個可能的結果。參數依照[官方 QueryAddr 說明](https://addr.tgos.tw/addrws/v30/QueryAddr.asmx?op=QueryAddr)，結果仍須通過本地元件比對。舊版低階 `TGOSClient.geocode_address()` tuple 仍是原始供應者查詢，不能表示驗證來源，且不再從多筆候選直接取第一筆；地址驗證應使用高階 API。
 
 結果新增正規化地址、完成後查詢、補齊欄位、`match_status`（`verified_exact`／`fuzzy`／`ambiguous`／`insufficient`／`unresolved`）、驗證理由、空間精度、候選數與說明，以及供應者 canonical JSON 的 SHA-256。`input_address` 保留原始輸入。只有驗證通過的候選項才有地址層級座標。`confidence=1.0` 是供應者的完全比對分類，沒有經過位置精度校準。公尺級精度、資料來源與目標網格，由使用端自行驗證。批次請求模型現在拒絕空白項目，不會靜默刪除它們。
 

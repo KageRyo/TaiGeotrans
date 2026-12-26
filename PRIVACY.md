@@ -22,7 +22,7 @@ The default endpoint is `https://addr.tgos.tw/addrws/v30/QueryAddr.asmx/QueryAdd
 
 The receiving service can also observe connection information, such as the connecting IP address. HTTPS protects the request in transit, but does not hide it from the receiving service or an intermediary configured to decrypt that connection.
 
-Refer to the [TGOS privacy policy](https://www.tgos.tw/tgos/Privacy) and the service terms applicable to your TGOS account and API access. TaiGeotrans does not control TGOS's collection, retention, use, or deletion of data. The linked platform policy should not be read as a guarantee of any particular retention period for address API queries. Direct questions about TGOS-held data to TGOS through its official support channels.
+Refer to the [TGOS privacy policy](https://www.tgos.tw/tgos/Privacy) and the service terms applicable to your TGOS account and API access. TaiGeotrans does not control TGOS's collection, retention, use, or deletion of data. To find out how long TGOS keeps address API queries, or to ask about other data it holds, contact TGOS through its official support channels.
 
 ## Results, files, and logs
 
@@ -46,6 +46,6 @@ Do not include real personal addresses, sensitive coordinates, API keys, or unre
 
 ## Scope and updates
 
-This notice describes package behavior, not the privacy practices of GitHub, PyPI, TGOS, or applications that integrate TaiGeotrans. Visiting those services or installing packages involves their own infrastructure and policies. Changes to TaiGeotrans's data handling should be reflected in this notice and its [Traditional Chinese version](PRIVACY_ZH.md).
+This notice covers the package itself. GitHub, PyPI, TGOS, and applications that use TaiGeotrans have their own privacy policies. Changes to TaiGeotrans's data handling should be reflected in this notice and its [Traditional Chinese version](PRIVACY_ZH.md).
 
 Trusted administrative context supplied by a caller is included in the completed address sent to TGOS. Results can retain the original/normalized/completed address, candidate address explanations and a provider-response digest; applications choose whether and where to persist those records.
