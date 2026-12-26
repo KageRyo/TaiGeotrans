@@ -6,7 +6,7 @@ Last updated: 2026-10-23. This notice describes the official TaiGeotrans Python 
 
 ## Data flow
 
-TaiGeotrans has no built-in telemetry or mechanism that sends addresses, coordinates, results, or usage records to the project maintainers. Its default geocoding requests go to TGOS, without passing through a TaiGeotrans-operated server.
+TaiGeotrans does not send your addresses, coordinates, results, or usage records to the project maintainers, and it has no telemetry. Its default geocoding requests go to TGOS, without passing through a TaiGeotrans-operated server.
 
 | Operation | Processing and destination |
 |---|---|
@@ -14,7 +14,7 @@ TaiGeotrans has no built-in telemetry or mechanism that sends addresses, coordin
 | Address geocoding, including address batches | Sends the submitted address, your TGOS AppID/APIKey, and query parameters to the configured geocoding endpoint; the default destination is TGOS. |
 | DataFrame or GeoJSON conversion and CLI output | Formats results in the execution environment; the CLI can display results or write files to a destination you specify. |
 
-The execution environment may be your own computer or a server operated by an application provider. Local processing refers to that environment, not necessarily an end user's device.
+The execution environment may be your own computer or a server operated by an application provider. "Local" here means that machine, so with a hosted service it means the provider's server.
 
 ## TGOS address geocoding
 
