@@ -1,6 +1,8 @@
 """Tests for the authenticated TGOS HTTP contract."""
 
 import json
+import logging
+import traceback
 from pathlib import Path
 
 import httpx
@@ -177,3 +179,32 @@ def test_geocode_rejects_unrecognized_response() -> None:
             client.geocode_address("臺北市信義區市府路1號")
     finally:
         client.close()
+
+
+def test_credentials_stay_out_of_http_client_logs(caplog: pytest.LogCaptureFixture) -> None:
+    client = _client_with_response(_load_success_fixture())
+
+    with caplog.at_level(logging.DEBUG):
+        client.geocode_address(FIXTURE_ADDRESS)
+    client.close()
+
+    assert "HTTP Request: GET" in caplog.text
+    assert "test-app" not in caplog.text
+    assert "test-key" not in caplog.text
+
+
+@pytest.mark.parametrize("status_code", [403, 500])
+def test_credentials_stay_out_of_error_tracebacks(status_code: int) -> None:
+    client = TGOSClient(app_id="test-app", api_key="test-key", max_retries=1)
+    client._client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(status_code, request=request))
+    )
+
+    with pytest.raises(TGOSRequestError, match=f"HTTP {status_code}") as error:
+        client.geocode_address(FIXTURE_ADDRESS)
+    client.close()
+
+    # Source lines are part of a traceback, so look for the values in a URL only.
+    text = "".join(traceback.format_exception(error.value))
+    assert "oAPPId=" not in text
+    assert "oAPIKey=" not in text

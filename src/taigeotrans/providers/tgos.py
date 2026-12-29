@@ -20,6 +20,25 @@ logger = logging.getLogger(__name__)
 _Result = TypeVar("_Result")
 
 
+class _CredentialFilter(logging.Filter):
+    """Redact TGOS credentials in the request URLs that httpx logs at INFO level."""
+
+    _REDACTED = {"oAPPId": "REDACTED", "oAPIKey": "REDACTED"}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                arg.copy_merge_params(self._REDACTED)
+                if isinstance(arg, httpx.URL) and "oAPIKey" in arg.params
+                else arg
+                for arg in record.args
+            )
+        return True
+
+
+logging.getLogger("httpx").addFilter(_CredentialFilter())
+
+
 @dataclass(frozen=True)
 class TGOSCandidates:
     candidates: list[dict[str, Any]]
@@ -224,6 +243,7 @@ class TGOSClient:
 
     def _with_retry(self, request: Callable[[], _Result]) -> _Result:
         last_error: Exception | None = None
+        detail = ""
 
         for attempt in range(1, self.max_retries + 1):
             try:
@@ -232,18 +252,19 @@ class TGOSClient:
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
                 if status_code < 500 and status_code != 429:
+                    # The httpx message holds the URL with both credentials, so do not chain it.
                     raise TGOSRequestError(
                         f"TGOS rejected the request with HTTP {status_code}"
-                    ) from exc
-                last_error = exc
+                    ) from None
+                last_error, detail = None, f" (HTTP {status_code})"
             except httpx.RequestError as exc:
-                last_error = exc
+                last_error, detail = exc, f" ({type(exc).__name__})"
 
             if attempt < self.max_retries:
                 time.sleep(self.retry_delay * attempt)
 
         raise TGOSRequestError(
-            f"TGOS request failed after {self.max_retries} attempts"
+            f"TGOS request failed after {self.max_retries} attempts{detail}"
         ) from last_error
 
     def _request_payload(
