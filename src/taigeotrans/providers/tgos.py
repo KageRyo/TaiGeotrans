@@ -24,11 +24,19 @@ _Result = TypeVar("_Result")
 class _CredentialFilter(logging.Filter):
     """Redact TGOS credentials in the request URLs that the HTTP libraries log."""
 
-    _PATTERN = re.compile(r"(oAPPId|oAPIKey)=[^&\s\"'<>]*")
+    # The second form is a URL inside another URL, such as "ReturnUrl=%2Fq%3FoAPIKey%3D...".
+    _PATTERN = re.compile(
+        r"((?:oAPPId|oAPIKey)=)[^&\s\"'<>]*"
+        r"|((?:oAPPId|oAPIKey)%3D)(?:(?!%26)[^&\s\"'<>])*",
+        re.IGNORECASE,
+    )
 
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
-        redacted = self._PATTERN.sub(r"\1=REDACTED", message)
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True  # Let logging report the broken call as usual.
+        redacted = self._PATTERN.sub(lambda match: f"{match[1] or match[2]}REDACTED", message)
         if redacted != message:
             record.msg, record.args = redacted, ()
         return True

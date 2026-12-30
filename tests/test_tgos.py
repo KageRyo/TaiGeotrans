@@ -244,11 +244,17 @@ def test_credentials_stay_out_of_errors_and_their_logs(
     assert error.value.__context__ is None
 
 
+@pytest.mark.parametrize(
+    "location",
+    [
+        "/moved?oAPPId=secret-id&oAPIKey=secret%2Bkey&oSRS=EPSG%3A4326",
+        "/moved?oappid=secret-id&oapikey=secret-key&oSRS=EPSG%3A4326",
+        "/login?ReturnUrl=%2Fq%3FoAPPId%3Dsecret-id%26oAPIKey%3Dsecret%252Bkey%26oSRS%3DEPSG&x=1",
+    ],
+)
 def test_credentials_in_a_redirect_stay_out_of_httpcore_logs(
-    caplog: pytest.LogCaptureFixture,
+    location: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    location = "https://example.test/moved?oAPPId=secret-app-id&oAPIKey=secret-key&oSRS=EPSG%3A4326"
-
     with caplog.at_level(logging.DEBUG):
         # httpcore logs the headers of every response in this form.
         logging.getLogger("httpcore.http11").debug(
@@ -257,4 +263,23 @@ def test_credentials_in_a_redirect_stay_out_of_httpcore_logs(
         )
 
     assert "secret" not in caplog.text
-    assert "oAPIKey=REDACTED&oSRS=EPSG%3A4326" in caplog.text
+    assert caplog.text.count("REDACTED") == 2
+    assert "oSRS" in caplog.text
+
+
+def test_credential_filter_leaves_other_log_records_alone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    other = logging.getLogger("httpx")
+
+    with caplog.at_level(logging.DEBUG):
+        other.info("HTTP Request: %s %s", "GET", "https://example.test/?key=value")
+    record = caplog.records[-1]
+    assert (record.msg, record.args) == (
+        "HTTP Request: %s %s",
+        ("GET", "https://example.test/?key=value"),
+    )
+
+    # logging reports a badly formatted call itself; the filter must not raise in the caller.
+    broken = logging.LogRecord("httpx", logging.INFO, __file__, 1, "%d items", ("two",), None)
+    assert all(rule.filter(broken) for rule in other.filters if isinstance(rule, logging.Filter))
