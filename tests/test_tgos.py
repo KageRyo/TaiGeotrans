@@ -3,7 +3,9 @@
 import json
 import logging
 import traceback
+from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 import httpx
 import pytest
@@ -193,18 +195,66 @@ def test_credentials_stay_out_of_http_client_logs(caplog: pytest.LogCaptureFixtu
     assert "test-key" not in caplog.text
 
 
-@pytest.mark.parametrize("status_code", [403, 500])
-def test_credentials_stay_out_of_error_tracebacks(status_code: int) -> None:
-    client = TGOSClient(app_id="test-app", api_key="test-key", max_retries=1)
-    client._client = httpx.Client(
-        transport=httpx.MockTransport(lambda request: httpx.Response(status_code, request=request))
-    )
+def _status(status_code: int, **headers: str) -> Callable[[httpx.Request], httpx.Response]:
+    return lambda request: httpx.Response(status_code, headers=headers, request=request)
 
-    with pytest.raises(TGOSRequestError, match=f"HTTP {status_code}") as error:
-        client.geocode_address(FIXTURE_ADDRESS)
+
+def _raise(error: type[Exception]) -> Callable[[httpx.Request], httpx.Response]:
+    """Fail the way a proxy or transport can: with the full request URL in the message."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error(f"connection failed for url {request.url}")
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("handler", "reason"),
+    [
+        (_status(403), "HTTP 403"),
+        (_status(500), "HTTP 500"),
+        (_raise(httpx.ConnectError), "ConnectError"),
+        (_raise(httpx.ReadTimeout), "ReadTimeout"),
+        (_raise(httpx.ProxyError), "ProxyError"),
+        (_raise(httpx.TooManyRedirects), "TooManyRedirects"),
+        (_raise(httpx.InvalidURL), "InvalidURL"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+@pytest.mark.parametrize("method", ["geocode_address", "geocode_candidates"])
+def test_credentials_stay_out_of_errors_and_their_logs(
+    method: str,
+    handler: Callable[[httpx.Request], httpx.Response],
+    reason: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app_id, api_key = "secret-app-id", "secret api+key/="
+    client = TGOSClient(app_id=app_id, api_key=api_key, max_retries=2, retry_delay=0)
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(TGOSRequestError, match=reason) as error:
+        getattr(client, method)(FIXTURE_ADDRESS)
+    logging.getLogger("application").error("geocoding failed", exc_info=error.value)
     client.close()
 
-    # Source lines are part of a traceback, so look for the values in a URL only.
-    text = "".join(traceback.format_exception(error.value))
-    assert "oAPPId=" not in text
-    assert "oAPIKey=" not in text
+    output = "".join(traceback.format_exception(error.value)) + caplog.text
+    for secret in (app_id, api_key, quote(api_key), quote(api_key, safe=""), quote_plus(api_key)):
+        assert secret not in output
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+
+
+def test_credentials_in_a_redirect_stay_out_of_httpcore_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    location = "https://example.test/moved?oAPPId=secret-app-id&oAPIKey=secret-key&oSRS=EPSG%3A4326"
+
+    with caplog.at_level(logging.DEBUG):
+        # httpcore logs the headers of every response in this form.
+        logging.getLogger("httpcore.http11").debug(
+            "receive_response_headers.complete return_value=%r",
+            (b"HTTP/1.1", 302, b"Found", [(b"Location", location.encode())]),
+        )
+
+    assert "secret" not in caplog.text
+    assert "oAPIKey=REDACTED&oSRS=EPSG%3A4326" in caplog.text

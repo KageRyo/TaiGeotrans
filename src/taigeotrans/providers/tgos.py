@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -21,22 +22,22 @@ _Result = TypeVar("_Result")
 
 
 class _CredentialFilter(logging.Filter):
-    """Redact TGOS credentials in the request URLs that httpx logs at INFO level."""
+    """Redact TGOS credentials in the request URLs that the HTTP libraries log."""
 
-    _REDACTED = {"oAPPId": "REDACTED", "oAPIKey": "REDACTED"}
+    _PATTERN = re.compile(r"(oAPPId|oAPIKey)=[^&\s\"'<>]*")
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.args, tuple):
-            record.args = tuple(
-                arg.copy_merge_params(self._REDACTED)
-                if isinstance(arg, httpx.URL) and "oAPIKey" in arg.params
-                else arg
-                for arg in record.args
-            )
+        message = record.getMessage()
+        redacted = self._PATTERN.sub(r"\1=REDACTED", message)
+        if redacted != message:
+            record.msg, record.args = redacted, ()
         return True
 
 
-logging.getLogger("httpx").addFilter(_CredentialFilter())
+# httpx logs each URL at INFO. httpcore logs response headers at DEBUG, and the Location
+# header of a redirect can repeat the URL. Filters are not inherited by child loggers.
+for _name in ("httpx", "httpcore.http11", "httpcore.http2", "httpcore.proxy"):
+    logging.getLogger(_name).addFilter(_CredentialFilter())
 
 
 @dataclass(frozen=True)
@@ -242,8 +243,12 @@ class TGOSClient:
         return TGOSCandidates(rows, match_type, digest, truncated, reported_count)
 
     def _with_retry(self, request: Callable[[], _Result]) -> _Result:
-        last_error: Exception | None = None
-        detail = ""
+        """Retry network and server errors, and report only their type or HTTP status.
+
+        Messages of httpx exceptions can hold the request URL with both credentials. The error
+        is raised after the except blocks, so it keeps no reference to the original one.
+        """
+        message = ""
 
         for attempt in range(1, self.max_retries + 1):
             try:
@@ -252,20 +257,20 @@ class TGOSClient:
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
                 if status_code < 500 and status_code != 429:
-                    # The httpx message holds the URL with both credentials, so do not chain it.
-                    raise TGOSRequestError(
-                        f"TGOS rejected the request with HTTP {status_code}"
-                    ) from None
-                last_error, detail = None, f" (HTTP {status_code})"
+                    message = f"TGOS rejected the request with HTTP {status_code}"
+                    break
+                reason = f"HTTP {status_code}"
             except httpx.RequestError as exc:
-                last_error, detail = exc, f" ({type(exc).__name__})"
+                reason = type(exc).__name__
+            except (httpx.InvalidURL, OSError) as exc:
+                message = f"TGOS request failed ({type(exc).__name__})"
+                break
 
+            message = f"TGOS request failed after {self.max_retries} attempts ({reason})"
             if attempt < self.max_retries:
                 time.sleep(self.retry_delay * attempt)
 
-        raise TGOSRequestError(
-            f"TGOS request failed after {self.max_retries} attempts{detail}"
-        ) from last_error
+        raise TGOSRequestError(message)
 
     def _request_payload(
         self,
